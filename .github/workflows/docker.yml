@@ -41,12 +41,15 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           docker build --pull --platform "linux/$ARCH" --build-arg REVISION="$GITHUB_SHA" \
+            --label "org.opencontainers.image.created=$(date -u +%FT%TZ)" \
             --tag "$IMAGE:$GITHUB_SHA-$ARCH" .
       - name: Check the image and run the suite offline
         run: |
           image="$IMAGE:$GITHUB_SHA-$ARCH"
           test "$(docker image inspect -f '{{.Architecture}}' "$image")" = "$ARCH"
           test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.title"}}' "$image")" = "protein-fasta"
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$image")" = "MIT"
           docker run --rm --network none "$image" protein-fasta precursors --help
           docker run --rm --network none "$image" python -m pytest -q -p no:cacheprovider --cov --cov-branch
       - name: Push the tested image

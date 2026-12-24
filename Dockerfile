@@ -10,7 +10,12 @@ RUN uv sync --no-cache --no-editable --group dev --extra cli --extra frame --ext
 COPY tests/ tests/
 COPY docs/ docs/
 ARG REVISION
-LABEL org.opencontainers.image.source="https://github.com/anndata-omics-bridge/protein-fasta" \
+LABEL org.opencontainers.image.title="protein-fasta" \
+      org.opencontainers.image.description="Protein FASTA digestion and ProForma precursor inventories" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.url="https://github.com/anndata-omics-bridge/protein-fasta" \
+      org.opencontainers.image.source="https://github.com/anndata-omics-bridge/protein-fasta" \
+      org.opencontainers.image.version="$REVISION" \
       org.opencontainers.image.revision="$REVISION"
 ENV PATH="/app/.venv/bin:$PATH" HOME=/tmp PYTHONDONTWRITEBYTECODE=1 \
     COVERAGE_FILE=/tmp/.coverage UV_OFFLINE=1
