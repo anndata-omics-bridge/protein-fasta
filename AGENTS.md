@@ -78,6 +78,7 @@ metadata construction do not own analytical hashes or registry persistence.
 2. Add or update focused tests with each behavioral change.
 3. Run the smallest relevant check while iterating.
 4. Run `make check` before handoff and report its actual result.
+5. Always build Docker images in the [GitHub Actions workflow](.github/workflows/docker.yml). On deployment hosts, verify the image digest and revision and run the tested image without mounting source code.
 
 ## Output style
 

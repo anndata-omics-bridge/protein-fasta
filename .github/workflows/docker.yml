@@ -1,0 +1,92 @@
+name: Docker
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    name: Build and test ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the checked-out revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker build --pull --platform "linux/$ARCH" --build-arg REVISION="$GITHUB_SHA" \
+            --tag "$IMAGE:$GITHUB_SHA-$ARCH" .
+      - name: Check the image and run the suite offline
+        run: |
+          image="$IMAGE:$GITHUB_SHA-$ARCH"
+          test "$(docker image inspect -f '{{.Architecture}}' "$image")" = "$ARCH"
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
+          docker run --rm --network none "$image" protein-fasta precursors --help
+          docker run --rm --network none "$image" python -m pytest -q -p no:cacheprovider --cov --cov-branch
+      - name: Push the tested image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="$IMAGE:$GITHUB_SHA-$ARCH"
+          docker push "$image"
+          docker image inspect -f '{{.Id}} {{index .RepoDigests 0}}' "$image" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Export the tested ARM64 image for offline deployment
+        if: matrix.arch == 'arm64' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          set -o pipefail
+          docker save "$IMAGE:$GITHUB_SHA-$ARCH" | zstd -T2 -2 -o arm64.tar.zst
+          sha256sum arm64.tar.zst > arm64.tar.zst.sha256
+      - uses: actions/upload-artifact@v7
+        if: matrix.arch == 'arm64' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: docker-arm64
+          path: arm64.tar.zst*
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Publish multi-platform manifest
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Publish both tested platforms under the commit and latest tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" \
+            "$IMAGE:$GITHUB_SHA-amd64" "$IMAGE:$GITHUB_SHA-arm64"
+          docker buildx imagetools inspect "$IMAGE:$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
