@@ -123,20 +123,6 @@ protein-fasta convert-precursors ions --format diann --out diann-precursors.parq
 
 The default `ions/precursors.parquet` keeps numeric UniMod tags and a separate integer charge alongside the charged ProForma ion. The converter also supports named APB2 and MuMDIA fields, Pioneer structural modifications and a restricted Spectronaut dialect. A complete spectral library still requires prediction and library assembly.
 
-## Docker images
-
-[GitHub Actions](https://github.com/anndata-omics-bridge/protein-fasta/actions/workflows/docker.yml) builds native Linux AMD64 and ARM64 images and runs the test suite with networking disabled. Successful builds on main publish the full Git commit and latest tags to GHCR. Each image carries its source revision in the OCI labels. The workflow also retains the tested ARM64 image and checksum for one day.
-
-Use the digest from the successful Docker job for a reproducible deployment. Verify the revision before running the image. The CLI and tests are installed in the image.
-
-```bash
-image="ghcr.io/anndata-omics-bridge/protein-fasta@${DIGEST:?set the sha256 digest}"
-docker pull "$image"
-test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "${REVISION:?set the full commit SHA}"
-docker run --rm --network none "$image" protein-fasta precursors --help
-docker run --rm --network none "$image" python -m pytest -q -p no:cacheprovider --cov --cov-branch
-```
-
 ## Table-export CLI
 
 Install the CLI extra and select CSV, TSV, XLSX, or Parquet through the output suffix:
