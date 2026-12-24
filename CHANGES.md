@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Added offline precursor enumeration, replayable settings, origin-aware ProForma Parquet and library-specific precursor fields through the CLI.
+
+## Releases
+
 - 2026-11-21: 0.3.2: releases the documentation and build changes since 0.3.1: `uv.lock` no longer committed, ruff and pyright pinned exactly, siblings import `protein_fasta.api`, docs list the 25 subcommands and the `uniprot` extra; no code change.
 
 - 2026-10-05: `uv.lock` is no longer committed: `make sync` and CI resolve the environment from `pyproject.toml`, `make check` drops `uv lock --check`, CI caches by `pyproject.toml`, and the dev group pins `ruff==0.16.10` and `pyright==1.1.414` so lint and type results stay stable.

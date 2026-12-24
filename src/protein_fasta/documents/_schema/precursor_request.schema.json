@@ -1,0 +1,380 @@
+{
+  "$defs": {
+    "ChargeSettings": {
+      "additionalProperties": false,
+      "description": "Explicit charge states, m/z limits and an optional global expansion budget.",
+      "properties": {
+        "charges": {
+          "default": [
+            2,
+            3
+          ],
+          "items": {
+            "maximum": 255,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Charges",
+          "type": "array"
+        },
+        "max_mz": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_precursors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Positive"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "min_mz": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ChargeSettings",
+      "type": "object"
+    },
+    "CleavageSettings": {
+      "additionalProperties": false,
+      "description": "A named preset or residue pairs, selected before digesting any record.",
+      "properties": {
+        "cut": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cut"
+        },
+        "enzyme": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enzyme"
+        },
+        "met_excision": {
+          "default": false,
+          "title": "Met Excision",
+          "type": "boolean"
+        },
+        "missed_cleavages": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Missed Cleavages",
+          "type": "integer"
+        },
+        "specificity": {
+          "$ref": "#/$defs/Specificity",
+          "default": "full"
+        }
+      },
+      "title": "CleavageSettings",
+      "type": "object"
+    },
+    "FastaSettings": {
+      "additionalProperties": false,
+      "description": "Source paths and retained populations.",
+      "properties": {
+        "exclude_header": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exclude Header",
+          "type": "array"
+        },
+        "kinds": {
+          "default": [
+            "target"
+          ],
+          "items": {
+            "$ref": "#/$defs/Population"
+          },
+          "minItems": 1,
+          "title": "Kinds",
+          "type": "array"
+        },
+        "paths": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Paths",
+          "type": "array"
+        },
+        "taxa": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Taxa",
+          "type": "array"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "title": "FastaSettings",
+      "type": "object"
+    },
+    "Limit": {
+      "exclusiveMinimum": 0,
+      "type": "number"
+    },
+    "ModificationSettings": {
+      "additionalProperties": false,
+      "description": "Variable-site limits are independent of fixed assignments and Met removal.",
+      "properties": {
+        "fixed": {
+          "items": {
+            "$ref": "#/$defs/SiteRule"
+          },
+          "title": "Fixed",
+          "type": "array"
+        },
+        "max_forms": {
+          "$ref": "#/$defs/Positive",
+          "default": 10000
+        },
+        "max_variable_mods": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Max Variable Mods",
+          "type": "integer"
+        },
+        "no_cut_after_mod": {
+          "items": {
+            "$ref": "#/$defs/Positive"
+          },
+          "title": "No Cut After Mod",
+          "type": "array"
+        },
+        "var_combinations": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Positive"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "variable": {
+          "items": {
+            "$ref": "#/$defs/SiteRule"
+          },
+          "title": "Variable",
+          "type": "array"
+        }
+      },
+      "title": "ModificationSettings",
+      "type": "object"
+    },
+    "PeptideLimits": {
+      "additionalProperties": false,
+      "description": "Inclusive stripped length and modified neutral mass limits.",
+      "properties": {
+        "max_length": {
+          "$ref": "#/$defs/Positive",
+          "default": 50
+        },
+        "max_mass_da": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "min_length": {
+          "$ref": "#/$defs/Positive",
+          "default": 7
+        },
+        "min_mass_da": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "PeptideLimits",
+      "type": "object"
+    },
+    "Population": {
+      "enum": [
+        "target",
+        "contaminant",
+        "entrapment",
+        "decoy"
+      ],
+      "type": "string"
+    },
+    "Positive": {
+      "exclusiveMinimum": 0,
+      "type": "integer"
+    },
+    "Profile": {
+      "enum": [
+        "default",
+        "hye",
+        "mumdia"
+      ],
+      "type": "string"
+    },
+    "SiteRule": {
+      "additionalProperties": false,
+      "description": "One localized UniMod rule with an optional declared mass for verification.",
+      "properties": {
+        "mass_da": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mass Da"
+        },
+        "sites": {
+          "minLength": 1,
+          "title": "Sites",
+          "type": "string"
+        },
+        "unimod": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "required": [
+        "unimod",
+        "sites"
+      ],
+      "title": "SiteRule",
+      "type": "object"
+    },
+    "Specificity": {
+      "enum": [
+        "full",
+        "semi",
+        "non-specific"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Resolved FASTA-to-precursor settings replayable from JSON.",
+  "properties": {
+    "digestion": {
+      "$ref": "#/$defs/CleavageSettings",
+      "default": {
+        "cut": null,
+        "enzyme": null,
+        "met_excision": false,
+        "missed_cleavages": 0,
+        "specificity": "full"
+      }
+    },
+    "fasta": {
+      "$ref": "#/$defs/FastaSettings"
+    },
+    "modifications": {
+      "$ref": "#/$defs/ModificationSettings",
+      "default": {
+        "fixed": [],
+        "max_forms": 10000,
+        "max_variable_mods": 1,
+        "no_cut_after_mod": [],
+        "var_combinations": null,
+        "variable": []
+      }
+    },
+    "part_size": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Positive"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "peptides": {
+      "$ref": "#/$defs/PeptideLimits",
+      "default": {
+        "max_length": 50,
+        "max_mass_da": null,
+        "min_length": 7,
+        "min_mass_da": null
+      }
+    },
+    "precursors": {
+      "$ref": "#/$defs/ChargeSettings",
+      "default": {
+        "charges": [
+          2,
+          3
+        ],
+        "max_mz": null,
+        "max_precursors": null,
+        "min_mz": null
+      }
+    },
+    "profile": {
+      "$ref": "#/$defs/Profile",
+      "default": "default"
+    },
+    "schema_version": {
+      "const": "0.1",
+      "default": "0.1",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "fasta"
+  ],
+  "title": "PrecursorRequest",
+  "type": "object"
+}

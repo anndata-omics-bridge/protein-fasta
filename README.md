@@ -109,6 +109,20 @@ rows retain their base values and receive null parser fields. `read_strict_prote
 one format to match every row and otherwise returns the exact base schema. Built-in database rules
 live in one JSON document per database.
 
+## Precursor ions
+
+Use `protein-fasta[cli]` to generate a ProForma precursor inventory offline. Read the [executable walkthrough](https://anndata-omics-bridge.github.io/protein-fasta/cli_walkthrough/#generate-precursor-ions-offline) for digestion rules, JSON replay and terminal modifications.
+
+```bash
+protein-fasta precursors --fasta proteins.fasta --out ions \
+  --cut 'K*,R*,!*P' --missed-cleavages 2 --met-excision \
+  --fixed-mod 'UniMod:4,57.021464,C' --var-mod 'UniMod:35,15.994915,M' --var-mods 1 \
+  --min-pr-charge 2 --max-pr-charge 3 --min-pr-mz 390 --max-pr-mz 1010
+protein-fasta convert-precursors ions --format diann --out diann-precursors.parquet
+```
+
+The default `ions/precursors.parquet` keeps numeric UniMod tags and a separate integer charge alongside the charged ProForma ion. The converter also supports named APB2 and MuMDIA fields, Pioneer structural modifications and a restricted Spectronaut dialect. A complete spectral library still requires prediction and library assembly.
+
 ## Table-export CLI
 
 Install the CLI extra and select CSV, TSV, XLSX, or Parquet through the output suffix:

@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import polars as pl
-from cyclopts import App
+from cyclopts import App, Parameter
 from loguru import logger
 
 from protein_fasta.analytics.clustering import ClusteringMetric
@@ -22,6 +23,7 @@ from protein_fasta.analytics.hashing import (
     file_checksum,
     sequence_hash,
 )
+from protein_fasta.analytics.peptidoforms import Dialect
 from protein_fasta.analytics_compile import compile_digestion, make_digestion
 from protein_fasta.artifact_io import write_json_atomic
 from protein_fasta.candidate_analysis import (
@@ -83,6 +85,15 @@ from protein_fasta.peptide_workflow import (
     run_peptide_build,
     run_peptide_comparison,
 )
+from protein_fasta.precursor_compile import (
+    Options,
+    accession,
+    charge_range,
+    cli_mods,
+    resolve_request,
+)
+from protein_fasta.precursor_conversion import convert_precursors
+from protein_fasta.precursor_workflow import run_precursors
 from protein_fasta.protein_input import (
     resolve_derived_protein_input_request,
     resolve_protein_input_request,
@@ -123,6 +134,7 @@ from protein_fasta.schema.peptide import (
     PeptideBuildRequestDocument,
     PeptideComparisonRequestDocument,
 )
+from protein_fasta.schema.precursor import Profile, Specificity
 from protein_fasta.schema.protein_input import (
     DerivedProteinInputRequestDocument,
     ProteinInputRequestDocument,
@@ -543,6 +555,118 @@ def digest(
     )
     _writer_for(table_path)(frame, table_path)
     logger.info("Wrote {} theoretical peptides to {}", frame.height, table_path)
+
+
+@app.command
+def precursors(
+    *,
+    fasta: list[Path] | None = None,
+    out: Annotated[Path | None, Parameter(alias="--output")] = None,
+    request: Annotated[Path | None, Parameter(alias="--config")] = None,
+    profile: Profile | None = None,
+    enzyme: str | None = None,
+    cut: str | None = None,
+    specificity: Specificity | None = None,
+    missed_cleavages: int | None = None,
+    met_excision: bool | None = None,
+    min_pep_len: int | None = None,
+    max_pep_len: int | None = None,
+    min_mass_da: float | None = None,
+    max_mass_da: float | None = None,
+    fixed_mod: list[str] | None = None,
+    var_mod: list[str] | None = None,
+    var_mods: int | None = None,
+    var_combinations: int | None = None,
+    max_forms: int | None = None,
+    no_cut_after_mod: list[str] | None = None,
+    min_pr_charge: int | None = None,
+    max_pr_charge: int | None = None,
+    min_pr_mz: float | None = None,
+    max_pr_mz: float | None = None,
+    max_precursors: int | None = None,
+    part_size: int | None = None,
+    dry_run: bool = False,
+) -> None:
+    """Digest FASTA and enumerate ProForma precursor ions as a Parquet dataset.
+
+    Args:
+        fasta: One or more plain, gzip or bzip2 FASTA paths. Repeat for each input.
+        out: New output directory. Required unless counting with --dry-run.
+        request: Optional JSON input. Explicit CLI settings override this file.
+        profile: Default, HYE benchmark or MuMDIA target settings.
+        enzyme: Named protease such as trypsin, trypsin_p or lys_n.
+        cut: Comma-separated residue pairs, such as K*,R*,!*P. Empty keeps intact sequences.
+        specificity: Full, semi or non-specific windows.
+        missed_cleavages: Maximum internal cleavage sites.
+        met_excision: Include peptides starting after initiator methionine.
+        min_pep_len: Minimum stripped peptide length.
+        max_pep_len: Maximum stripped peptide length.
+        min_mass_da: Minimum modified neutral mass in Da.
+        max_mass_da: Maximum modified neutral mass in Da.
+        fixed_mod: Required site assignment, e.g. UniMod:4,57.021464,C. Repeatable.
+        var_mod: Optional assignment, e.g. UniMod:35,15.994915,M. Repeatable.
+        var_mods: Maximum variable assignments per form.
+        var_combinations: Stop higher occupancy levels after this many combinations in a level.
+        max_forms: Fail if this many distinct forms per peptide would be exceeded.
+        no_cut_after_mod: Exclude specified variable modification on the last enzymatically cut residue.
+        min_pr_charge: First positive charge state, supplied with the maximum.
+        max_pr_charge: Last positive charge state.
+        min_pr_mz: Inclusive minimum precursor m/z.
+        max_pr_mz: Inclusive maximum precursor m/z.
+        max_precursors: Fail above this many candidate ions before mass filtering.
+        part_size: Maximum rows per Parquet part, otherwise one file per table.
+        dry_run: Count candidates and exclusions without publishing files.
+    """
+    if out is None and not dry_run:
+        raise ValueError("--out is required unless --dry-run is set")
+    overrides: dict[str, Options] = {
+        "fasta": {"paths": [str(p) for p in fasta] if fasta else None},
+        "digestion": {
+            "enzyme": enzyme,
+            "cut": cut,
+            "specificity": specificity,
+            "missed_cleavages": missed_cleavages,
+            "met_excision": met_excision,
+        },
+        "peptides": {
+            "min_length": min_pep_len,
+            "max_length": max_pep_len,
+            "min_mass_da": min_mass_da,
+            "max_mass_da": max_mass_da,
+        },
+        "modifications": {
+            "fixed": cli_mods(fixed_mod),
+            "variable": cli_mods(var_mod),
+            "max_variable_mods": var_mods,
+            "var_combinations": var_combinations,
+            "max_forms": max_forms,
+            "no_cut_after_mod": [accession(a) for a in no_cut_after_mod]
+            if no_cut_after_mod
+            else None,
+        },
+        "precursors": {
+            "charges": charge_range(min_pr_charge, max_pr_charge),
+            "min_mz": min_pr_mz,
+            "max_mz": max_pr_mz,
+            "max_precursors": max_precursors,
+        },
+    }
+    resolved = resolve_request(request, profile, overrides, part_size)
+    result = run_precursors(resolved, None if dry_run else out)
+    print(json.dumps(result))
+
+
+@app.command(name="convert-precursors")
+def export_precursors(source: Path, *, format: Dialect, out: Path) -> None:
+    """Project a canonical inventory to a library's precursor columns.
+
+    Args:
+        source: ProForma Parquet file or precursor dataset directory.
+        format: Destination dialect.
+        out: New Parquet file.
+    """
+    convert_precursors(source, out, format)
+    logger.info("Wrote {} precursor fields to {}", format, out)
 
 
 @app.command

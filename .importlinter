@@ -11,7 +11,8 @@ containers =
 exhaustive = True
 layers =
     cli | api
-    candidate_analysis | database_build | decoy_database | decoy_report | diagnostic_summary | peptide_workflow | protein_input | uniprot_download | uniprot_catalog
+    candidate_analysis | database_build | decoy_database | decoy_report | diagnostic_summary | peptide_workflow | precursor_conversion | precursor_workflow | protein_input | uniprot_download | uniprot_catalog
+    precursor_compile
     database_compile | decoy_compile | registry_workflow
     peptide
     registry
@@ -107,7 +108,7 @@ exhaustive = True
 layers =
     registry
     decoy_report
-    build | candidate | decoy | peptide | protein_input
+    build | candidate | decoy | peptide | precursor | protein_input
     uniprot
     artifacts
     analytics | diagnostics | frame_formats

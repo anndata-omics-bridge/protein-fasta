@@ -36,6 +36,7 @@ from protein_fasta.schema.diagnostics import (
     EntryClassifierDocument,
 )
 from protein_fasta.schema.frame_formats import HeaderFormatDocument
+from protein_fasta.schema.precursor import PrecursorRequest
 from protein_fasta.schema.protein_input import (
     DerivedProteinInputRequestDocument,
     DerivedProteinInputResultDocument,
@@ -150,6 +151,7 @@ def test_classifier_requires_at_least_one_pattern() -> None:
         ("entry_classifier.schema.json", EntryClassifierCatalogDocument),
         ("enzyme.schema.json", EnzymeDocument),
         ("header_format.schema.json", HeaderFormatDocument),
+        ("precursor_request.schema.json", PrecursorRequest),
         ("protein_input_request.schema.json", ProteinInputRequestDocument),
         ("protein_input_result.schema.json", ProteinInputResultDocument),
         ("registry.schema.json", RegistryDocument),

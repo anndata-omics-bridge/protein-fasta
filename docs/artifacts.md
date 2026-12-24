@@ -124,3 +124,21 @@ observed release, actual and provider-reported entry counts, checksum, size, and
 Committed JSON Schemas under `protein_fasta/documents/_schema/` are the machine-readable
 contracts for every parameter and result document. Canonical Parquet readers compare the complete
 column order and data types and reject schema drift before constructing runtime values.
+
+## Precursor inventory
+
+`protein-fasta precursors` creates a new directory atomically. Existing paths are refused. Its default layout has one Parquet file per table. Set `--part-size N` to write up to N rows per file in `TABLE/part-*.parquet`. The workflow uses a temporary SQLite index for protein occurrences, orders the stripped sequences, then expands one sequence at a time. The dry run uses temporary disk space but publishes no files.
+
+| Table | Contents |
+|---|---|
+| `proteins` | Source, one-based record number, raw header, protein identifier, kind and length keyed by `protein_row` |
+| `occurrences` | Unique `occurrence_id`, protein row, stripped peptide, zero-based start and exclusive end, flanks, missed cuts, Met removal and terminal evidence |
+| `peptidoforms` | Retained `form_id`, stripped sequence, localized ProForma and neutral monoisotopic mass in Da |
+| `origins` | Valid `form_id` and `occurrence_id` pairs after terminal restrictions |
+| `precursors` | Integer `id`, `form_id`, `sequence`, `peptidoform`, `charge`, `peptidoform_ion`, `neutral_mass_da` and `precursor_mz` |
+
+Join precursors to origins by `form_id`, then occurrences by `occurrence_id` and proteins by `protein_row`. A sequence shared between an internal position and a protein N-terminus keeps both origins for the unmodified form. Protein N-terminal acetylation links only to the eligible occurrence.
+
+Form IDs follow sorted sequence and site order. Precursor IDs equal the form ID times the number of charges plus the zero-based position of the charge in ascending order. Both IDs are assigned before mass filtering and may have gaps. Use the localized ion for joins between different settings. Instrument and collision-energy defaults belong to the prediction step.
+
+The resolved `precursors.request.json` records absolute input paths and all settings. The `manifest.json` records input and output SHA-256 checksums, mass-table version, candidate and retained counts, and exclusions. `mass_exclusions` and `mz_exclusions` count ions. `noncanonical_spans` counts peptide occurrences. Only exclusions that occurred appear in the counts.

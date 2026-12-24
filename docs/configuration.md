@@ -294,3 +294,53 @@ The configured backend controls creation. Reading dispatches from `.sqlite3` or 
 existing registry remains readable when a default changes. The registry records its schema,
 normalization, hash, fingerprint, and diagnostic-rule versions. Any mismatch that changes stored
 meaning requires a full reindex.
+
+## Precursor settings
+
+Use `protein-fasta precursors --config request.json --out products`. The producer resolves a profile first, then strict JSON, then explicit CLI values. A group of repeated CLI flags replaces its JSON list. Paths in JSON resolve relative to the document. The saved request uses absolute input paths. Replay with `--request` and a fresh output directory. The wheel includes the JSON Schema as `documents/_schema/precursor_request.schema.json`.
+
+```json
+{
+  "schema_version": "0.1",
+  "fasta": {"paths": ["proteins.fasta"], "kinds": ["target"]},
+  "digestion": {"cut": "K*,R*,!*P", "missed_cleavages": 2, "met_excision": true},
+  "peptides": {"min_length": 7, "max_length": 30},
+  "modifications": {
+    "fixed": [{"unimod": 4, "sites": "C"}],
+    "variable": [{"unimod": 35, "sites": "M"}, {"unimod": 1, "sites": "*n"}],
+    "max_variable_mods": 1
+  },
+  "precursors": {"charges": [2, 3], "min_mz": 390, "max_mz": 1010}
+}
+```
+
+- `schema_version` selects the precursor inventory request. `fasta.paths` lists input files and `fasta.kinds` selects protein populations.
+- `digestion.cut` defines eligible bonds. `digestion.missed_cleavages` limits internal cuts and `digestion.met_excision` enables an additional protein start.
+- `peptides.min_length` and `peptides.max_length` count amino acids before adding modifications.
+- Each rule in `modifications.fixed` or `modifications.variable` specifies a numeric `unimod` accession and eligible `sites`. `modifications.max_variable_mods` bounds the number of variable placements.
+- `precursors.charges` lists the charge states. `precursors.min_mz` and `precursors.max_mz` delimit the observation window.
+
+### Profiles
+
+| Profile | Cleavage and length | Chemistry and charge |
+|---|---|---|
+| `default` | Trypsin, zero missed sites, 7–50 residues | No modifications, 2+ and 3+, unrestricted mass and m/z |
+| `hye` | Trypsin, zero missed sites, 7–30 residues. Keep HUMAN, YEAST and ECOLI suffixes and exclude headers containing `Cont_` | Fixed C carbamidomethylation, 2+ and 3+, 390–1010 m/z |
+| `mumdia` | Trypsin/P, two missed sites, 5–50 residues, initiator Met removal enabled | Fixed C carbamidomethylation, up to one M oxidation, 2+ and 3+ |
+
+All profiles select targets by default. `fasta.kinds` can include existing contaminant, decoy or entrapment records, using the package classifiers. This command generates no new decoys. Duplicate accessions retain distinct record identifiers. Use `fasta.taxa` to filter the suffix of the first FASTA token and `fasta.exclude_header` for literal exclusion strings. A terminal stop is removed during normalization. Spans containing any character outside the 20 standard residues are excluded and counted.
+
+### Enzyme and modification rules
+
+Choose a preset with `--enzyme` or specify the actual bond pairs with `--cut`. The default trypsin rule `K*,R*,!*P` permits cleavage after K or R except before P. `trypsin_p` includes those bonds. Other presets are `lys_c`, `lys_n`, `arg_c`, `asp_n`, `glu_c` and `chymotrypsin`. An empty cut keeps the whole sequence subject to length and Met rules. `--cut '**'` allows cleavage at each bond, subject to the missed-cleavage count. `--specificity non-specific` instead enumerates all allowed lengths and records zero missed sites. `--specificity semi` requires at least one specific terminus. The new command allows missed counts above two. The existing `digest` settings remain unchanged.
+
+Repeat `--fixed-mod` or `--var-mod` with `UniMod:id,mass,sites`. Use uppercase residues, `n` or `c` for peptide termini, and `*n` or `*c` for protein termini. Quote wildcards. `--met-excision` preserves the intact protein and adds a mature N-terminus immediately after its initial methionine. Length is tested independently for both. Terminal rules apply per occurrence before deduplication. Fixed modifications and Met loss do not consume variable sites. Conflicts at a single site are errors.
+
+The pinned monoisotopic table supports a subset of [UniMod](https://www.unimod.org/). Deltas in Da must agree to within 0.00001. Supported accession/site combinations are 1 (nK), 2 (c), 4 (C), 5 (nK), 6 (C), 7 (NQ), 21 (STY), 24 (C), 34 (KR), 35 (M), 36 (nKR), 37 (K), 39 (C), 121 (K) and 2114 (K). A predictor can support fewer modifications.
+
+- `--var-mods` limits variable assignments per form. The default is one. The zero-variable form is included.
+- `--var-combinations` stops higher occupancies once one positive occupancy level reaches the threshold. `--no-cut-after-mod UniMod:1` excludes that variable assignment on the last residue at a true enzymatic cut.
+- `--max-forms` defaults to 10,000 per stripped sequence. `--max-precursors` optionally bounds all candidate ions before mass or m/z filtering. Exceeding either budget fails the run without publishing a partial dataset.
+- `--min-mass-da` and `--max-mass-da` filter modified neutral mass including water. Supply both `--min-pr-charge` and `--max-pr-charge` for an inclusive range, or use explicit JSON charges. `--min-pr-mz` and `--max-pr-mz` filter the protonated precursor. All intervals include their endpoints.
+
+These settings follow familiar [DIA-NN syntax](https://github.com/vdemichev/DiaNN/blob/master/README.md). Individual profiles and limits describe this implementation. Exact DIA-NN equivalence has not been established.

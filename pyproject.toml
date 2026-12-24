@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "protein-fasta"
 version = "0.3.2"
-description = "Streaming protein records and config-driven Polars FASTA frames."
+description = "Streaming protein FASTA, theoretical digestion and ProForma precursor inventories."
 readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"
