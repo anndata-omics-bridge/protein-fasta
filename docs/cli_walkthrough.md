@@ -327,7 +327,9 @@ protein-fasta precursors --request "$WORK/precursors/precursors.request.json" \
 
 ### Convert precursor columns
 
-Read the dataset directory, a single precursor file or the directory of precursor parts. Each conversion keeps the original ID and stores the numeric notation in `proforma` and `proforma_ion`. A conversion does not rerun digestion or predict spectra. These are precursor columns for a subsequent library builder. Full library files require additional data, including retention times and fragments.
+Pass the dataset root to verify the manifest version, mass table, exact precursor files, checksums and ion count. Standalone files and directories of parts are also accepted. These inputs have no manifest check. Paths are literal, including square brackets.
+
+Each conversion keeps the original ID and stores the numeric notation in `proforma` and `proforma_ion`. A conversion does not rerun digestion or predict spectra. These are precursor columns for a subsequent library builder. Full library files require additional data, including retention times and fragments.
 
 {% set projection_command %}
 protein-fasta convert-precursors "$WORK/precursors" \
@@ -343,6 +345,8 @@ protein-fasta convert-precursors "$WORK/precursors" \
 | `diann` | `Modified.Sequence` is `M(UniMod:35)PEPK`, with `Stripped.Sequence`, `Precursor.Charge` and `Precursor.Mz` |
 | `pioneer` | `sequence` is `MPEPK`, `structural_mods` is `(1,M,Unimod:35)`, with `prec_charge` and `mz` |
 | `spectronaut` | `ModifiedPeptide` is `_M[Oxidation (M)]PEPK_`, with `StrippedPeptide`, `PrecursorCharge` and `PrecursorMz` |
+
+When converting a previous projection, the converter checks its library fields against the canonical ion and rejects inconsistent values with the precursor ID. It replaces fields specific to the previous format and preserves unrelated metadata, including nanosecond timestamps. Concurrent writers to a single destination cannot overwrite each other.
 
 The Spectronaut projection supports C carbamidomethylation, M oxidation and STY phosphorylation. The [HUPO-PSI Spectronaut examples](https://github.com/HUPO-PSI/mzSpecLib/tree/506791706f41e95e0c2a1d4de15e49f25b59c760/examples/Spectronaut) provide unmodified and carbamidomethylated reference rows. Check additional labels against the destination modification settings. MuMDIA and DIA-NN projections reject C-terminal tags. MuMDIA also rejects lactylation. A refused projection identifies the affected precursor. Reading these projected files back uses the preserved ProForma fields. Importing arbitrary third-party dialects is outside this command's scope.
 

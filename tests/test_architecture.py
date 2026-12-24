@@ -29,6 +29,7 @@ _MULTI_CHILD_COMPOSERS = {
     "frame_compile",
     "peptide_workflow",
     "precursor_compile",
+    "precursor_conversion",
     "precursor_workflow",
     "protein_input",
     "record",

@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from itertools import combinations, product
-from typing import Literal
 
 from protein_fasta.analytics.digestion import AMINO_ACIDS
 
-type Dialect = Literal["proforma", "apb2", "mumdia", "diann", "pioneer", "spectronaut"]
+type Label = Callable[[int, str], str]
 type Sites = tuple[tuple[int, int], ...]
 MASS_VERSION = "monoisotopic-unimod-1"
 # Monoisotopic residue masses (Da) and proton mass as in Pyteomics std_aa_mass/nist_mass.
@@ -84,6 +83,10 @@ def check_rule(uid: int, sites: str, mass: float | None = None) -> None:
         raise ValueError(f"wrong mass for UNIMOD:{uid}, expected {mod.delta} Da")
 
 
+def _unimod(uid: int, _residue: str) -> str:
+    return f"[UNIMOD:{uid}]"
+
+
 @dataclass(frozen=True, slots=True)
 class Form:
     """Localized sites use 1-based residues, zero for N and length + 1 for C."""
@@ -113,45 +116,20 @@ class Form:
             return "n"
         return "c" if pos > len(self.sequence) else self.sequence[pos - 1]
 
-    def render(self, dialect: Dialect = "proforma") -> str:
-        """Render a localized sequence, guarding unsupported terminal conventions."""
+    def render(self, label: Label = _unimod, *, n_separator: str = "-") -> str:
+        """Render localized sites with canonical ProForma labels by default."""
         parts = list(self.sequence)
         prefix = suffix = ""
         for pos, uid in self.sites:
             residue = self.residue(pos)
-            label = _label(dialect, uid, residue)
+            tag = label(uid, residue)
             if residue == "n":
-                prefix = label if dialect == "diann" else label + "-"
+                prefix = tag + n_separator
             elif residue == "c":
-                suffix = "-" + label
+                suffix = "-" + tag
             else:
-                parts[pos - 1] += label
-        value = prefix + "".join(parts) + suffix
-        return f"_{value}_" if dialect == "spectronaut" else value
-
-    def pioneer(self) -> str:
-        """Render Pioneer structural modifications with terminal anchors."""
-        return "".join(
-            f"({max(1, min(pos, len(self.sequence)))},{self.residue(pos)},Unimod:{uid})"
-            for pos, uid in self.sites
-        )
-
-
-def _label(dialect: Dialect, uid: int, residue: str) -> str:
-    name = UNIMOD[uid].name
-    if dialect in {"diann", "mumdia"} and residue == "c":
-        raise ValueError(f"{dialect} cannot encode this C-terminal modification")
-    if dialect == "diann":
-        return f"(UniMod:{uid})"
-    if dialect == "mumdia" and uid == 2114:
-        raise ValueError("UNIMOD:2114 is absent from the MuMDIA catalogue")
-    if dialect in {"apb2", "mumdia"}:
-        return f"[{name}]"
-    if dialect == "spectronaut":
-        if uid not in {4, 35, 21}:
-            raise ValueError(f"unsupported Spectronaut modification UNIMOD:{uid}")
-        return f"[{name} ({'STY' if uid == 21 else residue})]"
-    return f"[UNIMOD:{uid}]"
+                parts[pos - 1] += tag
+        return prefix + "".join(parts) + suffix
 
 
 def parse_form(value: str) -> Form:

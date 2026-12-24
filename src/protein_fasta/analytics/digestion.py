@@ -154,35 +154,47 @@ def _semi_ends(start: int, edges: list[int], digestion: Digestion) -> Iterator[t
         yield end, missed
 
 
-def iter_occurrences(
-    sequence: str, digestion: Digestion, specificity: str, met_excision: bool
-) -> Iterator[Occurrence]:
-    """Yield intervals without duplicating semi-specific or mature N-terminal peptides."""
+def _enzymatic_sites(
+    sequence: str, digestion: Digestion, met_excision: bool
+) -> tuple[list[int], set[int], bool]:
     _require_normalized(sequence)
     edges = _boundaries(sequence, digestion.cleavage)
+    starts = set(edges)
+    mature = met_excision and sequence.startswith("M")
+    if mature:
+        starts.add(1)
+    return edges, starts, mature
+
+
+def full_occurrences(
+    sequence: str, digestion: Digestion, met_excision: bool
+) -> Iterator[Occurrence]:
+    """Use only enzymatic or protein termini, including an optional mature start."""
+    edges, starts, mature = _enzymatic_sites(sequence, digestion, met_excision)
+    for start in sorted(starts):
+        for end, missed in _specific_ends(start, edges, digestion):
+            yield Occurrence(start, end, missed, mature and start == 1, end < len(sequence))
+
+
+def semi_occurrences(
+    sequence: str, digestion: Digestion, met_excision: bool
+) -> Iterator[Occurrence]:
+    """Require one specific terminus and emit each interval once."""
+    edges, starts, mature = _enzymatic_sites(sequence, digestion, met_excision)
     cuts = set(edges[1:-1])
-    specific = set(edges)
-    if met_excision and sequence.startswith("M"):
-        specific.add(1)
-    starts = sorted(specific) if specificity == "full" else range(len(sequence))
-    for start in starts:
-        if specificity == "non-specific":
-            ends = (
-                (i, 0)
-                for i in range(
-                    start + digestion.min_length,
-                    min(start + digestion.max_length, len(sequence)) + 1,
-                )
-            )
-        elif specificity == "semi" and start in specific:
-            ends = _semi_ends(start, edges, digestion)
-        else:
-            ends = _specific_ends(start, edges, digestion)
-        for end, missed in ends:
-            yield Occurrence(
-                start,
-                end,
-                missed,
-                met_excision and start == 1 and sequence.startswith("M"),
-                end in cuts and specificity != "non-specific",
-            )
+    for start in range(len(sequence)):
+        ends = _semi_ends if start in starts else _specific_ends
+        for end, missed in ends(start, edges, digestion):
+            yield Occurrence(start, end, missed, mature and start == 1, end in cuts)
+
+
+def nonspecific_occurrences(
+    sequence: str, digestion: Digestion, met_excision: bool
+) -> Iterator[Occurrence]:
+    """Enumerate length-bounded windows without evaluating cleavage sites."""
+    _require_normalized(sequence)
+    mature = met_excision and sequence.startswith("M")
+    for start in range(len(sequence)):
+        stop = min(start + digestion.max_length, len(sequence))
+        for end in range(start + digestion.min_length, stop + 1):
+            yield Occurrence(start, end, 0, mature and start == 1, False)

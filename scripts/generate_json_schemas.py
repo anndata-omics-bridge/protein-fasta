@@ -37,7 +37,7 @@ from protein_fasta.schema.peptide import (
     PeptideComparisonRequestDocument,
     PeptideComparisonResultDocument,
 )
-from protein_fasta.schema.precursor import PrecursorRequest
+from protein_fasta.schema.precursor import PrecursorManifest, PrecursorRequest
 from protein_fasta.schema.protein_input import (
     DerivedProteinInputRequestDocument,
     DerivedProteinInputResultDocument,
@@ -79,6 +79,7 @@ _SCHEMAS: dict[str, type[BaseModel]] = {
     "peptide_comparison_effective.schema.json": EffectivePeptideComparisonDocument,
     "peptide_comparison_request.schema.json": PeptideComparisonRequestDocument,
     "peptide_comparison_result.schema.json": PeptideComparisonResultDocument,
+    "precursor_manifest.schema.json": PrecursorManifest,
     "precursor_request.schema.json": PrecursorRequest,
     "protein_input_request.schema.json": ProteinInputRequestDocument,
     "protein_input_result.schema.json": ProteinInputResultDocument,

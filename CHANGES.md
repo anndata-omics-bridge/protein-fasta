@@ -4,6 +4,8 @@
 
 - Added offline precursor enumeration, replayable settings, origin-aware ProForma Parquet and library-specific precursor fields through the CLI.
 
+- Precursor conversion now checks dataset integrity, preserves metadata precision, validates prior library columns and refuses concurrent overwrites. Empty FASTA inputs are reported individually.
+
 ## Releases
 
 - 2026-11-21: 0.3.2: releases the documentation and build changes since 0.3.1: `uv.lock` no longer committed, ruff and pyright pinned exactly, siblings import `protein_fasta.api`, docs list the 25 subcommands and the `uniprot` extra; no code change.

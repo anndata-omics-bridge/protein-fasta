@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -11,6 +12,12 @@ from pathlib import Path
 
 from protein_fasta.analytics.hashing import FILE_CHECKSUM_VERSION, file_checksum
 from protein_fasta.schema.artifacts import ArtifactDocument
+
+
+def sha256_file(path: Path) -> str:
+    """Return the SHA-256 digest of an artifact without loading it into memory."""
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 @contextmanager

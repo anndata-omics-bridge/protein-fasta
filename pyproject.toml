@@ -132,5 +132,5 @@ skip_covered = true
 known_first_party = ["protein_fasta"]
 extend_exclude = ["docs_macros\\.py"]
 # Polars loads its declared XlsxWriter engine dynamically when `write_excel()` is called, so no
-# direct import exists for Deptry to observe.
+# direct import exists for Deptry to observe. DuckDB binds the Polars entry batch via PyArrow.
 per_rule_ignores = { DEP002 = ["pyarrow", "xlsxwriter"] }

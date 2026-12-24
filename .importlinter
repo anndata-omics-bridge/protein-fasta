@@ -121,6 +121,7 @@ source_modules =
     protein_fasta.reading
     protein_fasta.validation
     protein_fasta.diagnostics
+    protein_fasta.analytics
 forbidden_modules =
     pydantic
     polars

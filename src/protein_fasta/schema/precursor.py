@@ -110,3 +110,14 @@ class PrecursorRequest(_Strict):
             if low is not None and high is not None and low > high:
                 raise ValueError(f"minimum {label} exceeds maximum")
         return self
+
+
+class PrecursorManifest(_Strict):
+    """Provenance and exact file inventory for a published precursor dataset."""
+
+    schema_version: Literal["0.1"]
+    mass_table: str
+    request: PrecursorRequest
+    sources_sha256: dict[str, str]
+    counts: dict[str, Annotated[int, Field(ge=0)]]
+    files_sha256: dict[str, str]

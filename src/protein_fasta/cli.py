@@ -23,7 +23,6 @@ from protein_fasta.analytics.hashing import (
     file_checksum,
     sequence_hash,
 )
-from protein_fasta.analytics.peptidoforms import Dialect
 from protein_fasta.analytics_compile import compile_digestion, make_digestion
 from protein_fasta.artifact_io import write_json_atomic
 from protein_fasta.candidate_analysis import (
@@ -92,7 +91,7 @@ from protein_fasta.precursor_compile import (
     cli_mods,
     resolve_request,
 )
-from protein_fasta.precursor_conversion import convert_precursors
+from protein_fasta.precursor_conversion import Dialect, convert_precursors
 from protein_fasta.precursor_workflow import run_precursors
 from protein_fasta.protein_input import (
     resolve_derived_protein_input_request,

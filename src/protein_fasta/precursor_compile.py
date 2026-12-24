@@ -1,14 +1,29 @@
 """Resolve CLI overrides, profiles and authored precursor request documents."""
 
 import re
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from protein_fasta.analytics.digestion import ENZYMES, Digestion, compile_cut
+from protein_fasta.analytics.digestion import (
+    ENZYMES,
+    Digestion,
+    Occurrence,
+    compile_cut,
+    full_occurrences,
+    nonspecific_occurrences,
+    semi_occurrences,
+)
 from protein_fasta.analytics.peptidoforms import Expansion, Rule, check_rule
-from protein_fasta.schema.precursor import PrecursorRequest, Profile, SiteRule
+from protein_fasta.schema.precursor import PrecursorRequest, Profile, SiteRule, Specificity
 
+type Digest = Callable[[str], Iterator[Occurrence]]
+_ITERATORS: dict[Specificity, Callable[[str, Digestion, bool], Iterator[Occurrence]]] = {
+    "full": full_occurrences,
+    "semi": semi_occurrences,
+    "non-specific": nonspecific_occurrences,
+}
 type Options = dict[str, object]
 _OBJECT = TypeAdapter(dict[str, object], config={"strict": True})
 
@@ -93,8 +108,8 @@ def resolve_request(
     return PrecursorRequest.model_validate(request.model_dump() | {"fasta": settings_fasta})
 
 
-def make_cleavage(request: PrecursorRequest) -> Digestion:
-    """Compile a pair expression once per FASTA workflow."""
+def make_digest(request: PrecursorRequest) -> Digest:
+    """Validate the cleavage rule and bind the occurrence iterator once per request."""
     params = request.digestion
     name = (
         "custom"
@@ -106,13 +121,16 @@ def make_cleavage(request: PrecursorRequest) -> Digestion:
     cut = params.cut if params.cut is not None else ENZYMES.get(name)
     if cut is None:
         raise ValueError(f"unknown enzyme {name}")
-    return Digestion(
+    enzyme = Digestion(
         name,
         compile_cut(cut),
         request.peptides.min_length,
         request.peptides.max_length,
         params.missed_cleavages,
     )
+    iterate = _ITERATORS[params.specificity]
+    met_excision = params.met_excision
+    return lambda sequence: iterate(sequence, enzyme, met_excision)
 
 
 def _rules(records: list[SiteRule]) -> tuple[Rule, ...]:

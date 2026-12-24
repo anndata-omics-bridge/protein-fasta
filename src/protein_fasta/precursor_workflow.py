@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
@@ -16,16 +14,17 @@ from typing import NamedTuple
 
 import polars as pl
 
-from protein_fasta.analytics.digestion import AMINO_ACIDS, Digestion, iter_occurrences
+from protein_fasta.analytics.digestion import AMINO_ACIDS
 from protein_fasta.analytics.peptidoforms import MASS_VERSION, PROTON, Context, Expansion, Form
+from protein_fasta.artifact_io import sha256_file
 from protein_fasta.compile import make_diagnostic_rules
 from protein_fasta.documents import (
     load_builtin_diagnostic_document,
     load_builtin_entry_classifier_document,
 )
-from protein_fasta.precursor_compile import make_cleavage, make_expansion
+from protein_fasta.precursor_compile import Digest, make_digest, make_expansion
 from protein_fasta.record import ProteinDiagnostics, iter_protein_diagnostics
-from protein_fasta.schema.precursor import FastaSettings, PrecursorRequest
+from protein_fasta.schema.precursor import FastaSettings, PrecursorManifest, PrecursorRequest
 
 type Row = tuple[object, ...]
 type Origins = dict[Context, list[int]]
@@ -81,11 +80,6 @@ _SCHEMAS = {
 }
 
 
-def _sha(path: Path) -> str:
-    with path.open("rb") as handle:
-        return hashlib.file_digest(handle, "sha256").hexdigest()
-
-
 class _Table:
     """Flush bounded row batches and merge them by streaming when a single file is requested."""
 
@@ -125,7 +119,9 @@ class _Table:
         if self.parts == 1:
             (parts / "part-00000000.parquet").rename(target)
         else:
-            pl.scan_parquet(parts / "*.parquet").sink_parquet(target, maintain_order=True)
+            pl.scan_parquet(sorted(parts.glob("part-*.parquet")), glob=False).sink_parquet(
+                target, maintain_order=True
+            )
             for part in parts.glob("part-*.parquet"):
                 part.unlink()
         parts.rmdir()
@@ -153,6 +149,7 @@ def _records(settings: FastaSettings, table: _Table, counts: Counter[str]) -> It
         load_builtin_diagnostic_document(), load_builtin_entry_classifier_document()
     )
     for path in sorted(settings.paths):
+        before = counts["input_records"]
         for record, data in enumerate(iter_protein_diagnostics(Path(path), rules), 1):
             counts["input_records"] += 1
             kind = _population(data, settings)
@@ -167,20 +164,18 @@ def _records(settings: FastaSettings, table: _Table, counts: Counter[str]) -> It
                 (key, path, record, data.raw_header, protein.id, kind, len(protein.sequence))
             )
             yield _Record(key, protein.sequence)
-    if counts["input_records"] == 0:
-        raise ValueError("no proteins in FASTA input")
+        if counts["input_records"] == before:
+            raise ValueError(f"no proteins in FASTA input {path}")
 
 
 def _occurrences(
     record: _Record,
-    request: PrecursorRequest,
-    enzyme: Digestion,
+    digest: Digest,
     table: _Table,
     counts: Counter[str],
 ) -> Iterator[Row]:
     seq = record.sequence
-    d = request.digestion
-    for hit in iter_occurrences(seq, enzyme, d.specificity, d.met_excision):
+    for hit in digest(seq):
         start, end = hit.start, hit.end
         peptide = seq[start:end]
         if not set(peptide) <= set(AMINO_ACIDS):
@@ -239,7 +234,7 @@ def _in_range(value: float, low: float | None, high: float | None) -> bool:
 
 def _emit_ions(
     form: Form, form_id: int, request: PrecursorRequest, table: _Table, counts: Counter[str]
-) -> bool:
+) -> tuple[str, float] | None:
     c, p = request.precursors, request.peptides
     mass = form.mass
     counts["candidate_ions"] += len(c.charges)
@@ -247,7 +242,7 @@ def _emit_ions(
         raise ValueError(f"max_precursors exceeded at {form.sequence}")
     if not _in_range(mass, p.min_mass_da, p.max_mass_da):
         counts["mass_exclusions"] += len(c.charges)
-        return False
+        return None
     text = form.render()
     before = table.count
     for ordinal, charge in enumerate(sorted(c.charges)):
@@ -257,7 +252,7 @@ def _emit_ions(
             continue
         key = form_id * len(c.charges) + ordinal
         table.append((key, form_id, form.sequence, text, charge, f"{text}/{charge}", mass, mz))
-    return table.count > before
+    return (text, mass) if table.count > before else None
 
 
 def _expand(
@@ -272,16 +267,17 @@ def _expand(
         for form, origins in _forms(seq, contexts, expansion):
             key = counts["candidate_forms"]
             counts["candidate_forms"] += 1
-            if not _emit_ions(form, key, request, tables["precursors"], counts):
+            retained = _emit_ions(form, key, request, tables["precursors"], counts)
+            if retained is None:
                 continue
-            tables["peptidoforms"].append((key, seq, form.render(), form.mass))
+            tables["peptidoforms"].append((key, seq, *retained))
             for context in origins:
                 for occurrence in contexts[context]:
                     tables["origins"].append((key, occurrence))
 
 
 def _build(request: PrecursorRequest, workspace: Path, destination: Path | None) -> Counter[str]:
-    enzyme = make_cleavage(request)
+    digest = make_digest(request)
     expansion = make_expansion(request)
     counts: Counter[str] = Counter()
     tables = {name: _Table(destination, name, request.part_size) for name in _SCHEMAS}
@@ -290,7 +286,7 @@ def _build(request: PrecursorRequest, workspace: Path, destination: Path | None)
             "CREATE TABLE sites(peptide TEXT, occurrence INTEGER, nterm INTEGER, cterm INTEGER, cut INTEGER)"
         )
         for record in _records(request.fasta, tables["proteins"], counts):
-            sites = _occurrences(record, request, enzyme, tables["occurrences"], counts)
+            sites = _occurrences(record, digest, tables["occurrences"], counts)
             db.executemany("INSERT INTO sites VALUES (?,?,?,?,?)", sites)
         _expand(_groups(db), request, expansion, tables, counts)
     for name, table in tables.items():
@@ -308,27 +304,34 @@ def run_precursors(request: PrecursorRequest, out: Path | None) -> dict[str, obj
     with TemporaryDirectory(dir=out.parent if out is not None else None) as temporary:
         workspace = Path(temporary)
         dest = workspace / "dataset" if out is not None else None
-        payload = request.model_dump_json(indent=2)
         if dest is not None:
             dest.mkdir()
-            (dest / "precursors.request.json").write_text(payload + "\n", encoding="utf-8")
-        sources = {path: _sha(Path(path)) for path in request.fasta.paths}
+            (dest / "precursors.request.json").write_text(
+                request.model_dump_json(indent=2) + "\n", encoding="utf-8"
+            )
+        sources = {path: sha256_file(Path(path)) for path in request.fasta.paths}
         counts = _build(request, workspace, dest)
-        report: dict[str, object] = {
-            "schema_version": "0.1",
-            "mass_table": MASS_VERSION,
-            "request": request.model_dump(),
-            "sources_sha256": sources,
-            "counts": dict(counts),
-        }
-        if dest is not None and out is not None:
-            report["files_sha256"] = {
-                str(path.relative_to(dest)): _sha(path)
+        files = (
+            {}
+            if dest is None
+            else {
+                path.relative_to(dest).as_posix(): sha256_file(path)
                 for path in sorted(dest.rglob("*"))
                 if path.is_file()
             }
-            (dest / "manifest.json").write_text(
-                json.dumps(report, indent=2) + "\n", encoding="utf-8"
-            )
-            dest.rename(out)
-        return report
+        )
+        report = PrecursorManifest(
+            schema_version=request.schema_version,
+            mass_table=MASS_VERSION,
+            request=request,
+            sources_sha256=sources,
+            counts=dict(counts),
+            files_sha256=files,
+        )
+        if dest is None or out is None:
+            return report.model_dump(exclude={"files_sha256"})
+        (dest / "manifest.json").write_text(
+            report.model_dump_json(indent=2) + "\n", encoding="utf-8"
+        )
+        dest.rename(out)
+        return report.model_dump()

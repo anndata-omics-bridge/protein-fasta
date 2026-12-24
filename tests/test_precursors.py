@@ -4,16 +4,19 @@ import bz2
 import gzip
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import polars as pl
 import pytest
 from pydantic import ValidationError
 
-from protein_fasta.analytics.digestion import Digestion, compile_cut, iter_occurrences
-from protein_fasta.analytics.peptidoforms import Dialect, parse_form
+from protein_fasta.analytics.digestion import Digestion, compile_cut, digest_sequence
+from protein_fasta.analytics.peptidoforms import parse_form
 from protein_fasta.cli import app, precursors
-from protein_fasta.precursor_conversion import convert_precursors
+from protein_fasta.precursor_compile import make_digest
+from protein_fasta.precursor_conversion import Dialect, convert_precursors
+from protein_fasta.schema.precursor import PrecursorRequest, Specificity
 
 CAM = "UniMod:4,57.021464,C"
 OX = "UniMod:35,15.994915,M"
@@ -30,9 +33,34 @@ def _fasta(folder: Path, text: str) -> Path:
     return path
 
 
-def _peptides(text: str, rule: str, missed: int = 0, mode: str = "full") -> list[str]:
-    d = Digestion("custom", compile_cut(rule), 1, 50, missed)
-    return [text[m.start : m.end] for m in iter_occurrences(text, d, mode, False)]
+def _peptides(text: str, rule: str, missed: int = 0, mode: Specificity = "full") -> list[str]:
+    request = PrecursorRequest.model_validate(
+        {
+            "fasta": {"paths": ["input.fa"]},
+            "digestion": {"cut": rule, "missed_cleavages": missed, "specificity": mode},
+            "peptides": {"min_length": 1},
+        }
+    )
+    return [text[m.start : m.end] for m in make_digest(request)(text)]
+
+
+def test_zero_width_initial_cut_is_not_a_missed_site() -> None:
+    digest = Digestion("custom", re.compile("(?=K)"), 1, 50, 1)
+    assert [(p.sequence, p.missed_cleavages) for p in digest_sequence("KAAK", digest)] == [
+        ("KAA", 0),
+        ("KAAK", 1),
+        ("K", 0),
+    ]
+
+
+def test_non_specific_windows_do_not_scan_for_cuts(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unexpected(*args: object) -> None:
+        pytest.fail(f"unexpected cleavage scan {args}")
+
+    monkeypatch.setattr("protein_fasta.analytics.digestion._boundaries", unexpected)
+    assert _peptides("AKQ", "K*", mode="non-specific") == ["A", "AK", "AKQ", "K", "KQ", "Q"]
+    with pytest.raises(ValueError, match="invalid cleavage pair"):
+        _peptides("AKQ", "INVALID", mode="non-specific")
 
 
 @pytest.mark.parametrize(
@@ -300,8 +328,9 @@ def test_spectronaut_example_and_invalid_inputs(tmp_path: Path) -> None:
         with pytest.raises(ValueError):
             parse_form(code)
     assert parse_form("K-[UNIMOD:2]").render() == "K-[UNIMOD:2]"
-    with pytest.raises(ValueError):
-        parse_form("K-[UNIMOD:2]").render("diann")
+    pl.DataFrame({"id": [7], "peptidoform": ["K-[UNIMOD:2]"], "charge": [2]}).write_parquet(bad)
+    with pytest.raises(ValueError, match="precursor 7: diann"):
+        convert_precursors(bad, tmp_path / "invalid.parquet", "diann")
 
 
 def test_mass_matches_frozen_python311_summation() -> None:
