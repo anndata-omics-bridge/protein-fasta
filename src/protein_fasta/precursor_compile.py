@@ -1,6 +1,5 @@
 """Resolve CLI overrides, profiles and authored precursor request documents."""
 
-import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -16,6 +15,7 @@ from protein_fasta.analytics.digestion import (
     semi_occurrences,
 )
 from protein_fasta.analytics.peptidoforms import Expansion, Rule, check_rule
+from protein_fasta.analytics.unimod import accession
 from protein_fasta.schema.precursor import PrecursorRequest, Profile, SiteRule, Specificity
 
 type Digest = Callable[[str], Iterator[Occurrence]]
@@ -28,20 +28,13 @@ type Options = dict[str, object]
 _OBJECT = TypeAdapter(dict[str, object], config={"strict": True})
 
 
-def accession(value: str) -> int:
-    """Parse an explicit UniMod accession, never an arbitrary mass label."""
-    if not (match := re.fullmatch(r"UniMod:([1-9][0-9]*)", value, re.IGNORECASE)):
-        raise ValueError(f"expected UniMod:<id>, got {value!r}")
-    return int(match[1])
-
-
 def cli_mods(values: list[str] | None) -> list[SiteRule] | None:
     """Read repeated DIA-NN style name,mass,sites arguments."""
     if values is None:
         return None
     rules: list[SiteRule] = []
     for text in values:
-        fields = text.split(",")
+        fields = [field.strip() for field in text.rsplit(",", 2)]
         if len(fields) != 3:
             raise ValueError(f"expected UniMod:id,mass,sites, got {text!r}")
         rules.append(

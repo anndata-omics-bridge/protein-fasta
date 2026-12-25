@@ -324,7 +324,7 @@ def test_spectronaut_example_and_invalid_inputs(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="precursor 1"):
         convert_precursors(bad, tmp_path / "invalid.parquet", "diann")
     assert not (tmp_path / "invalid.parquet").exists()
-    for code in ("M[Oxidation]", "M[UNIMOD:4]", "K[UNIMOD:9999999]", "PEP/2"):
+    for code in ("M[Oxidation]", "A[UNIMOD:4]", "K[UNIMOD:9999999]", "PEP/2"):
         with pytest.raises(ValueError):
             parse_form(code)
     assert parse_form("K-[UNIMOD:2]").render() == "K-[UNIMOD:2]"

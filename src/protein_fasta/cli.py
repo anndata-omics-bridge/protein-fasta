@@ -7,6 +7,7 @@ import json
 import os
 import sys
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -23,6 +24,7 @@ from protein_fasta.analytics.hashing import (
     file_checksum,
     sequence_hash,
 )
+from protein_fasta.analytics.unimod import accession, modification, unimod_catalogue
 from protein_fasta.analytics_compile import compile_digestion, make_digestion
 from protein_fasta.artifact_io import write_json_atomic
 from protein_fasta.candidate_analysis import (
@@ -86,12 +88,11 @@ from protein_fasta.peptide_workflow import (
 )
 from protein_fasta.precursor_compile import (
     Options,
-    accession,
     charge_range,
     cli_mods,
     resolve_request,
 )
-from protein_fasta.precursor_conversion import Dialect, convert_precursors
+from protein_fasta.precursor_conversion import Dialect, SourceFormat, convert_precursors
 from protein_fasta.precursor_workflow import run_precursors
 from protein_fasta.protein_input import (
     resolve_derived_protein_input_request,
@@ -557,6 +558,20 @@ def digest(
 
 
 @app.command
+def unimod(query: str | None = None) -> None:
+    """Look up a UniMod number or title, or print the entire offline catalogue as JSON.
+
+    Args:
+        query: Numeric ID, UniMod:id or exact title.
+    """
+    if query is None:
+        print(json.dumps([asdict(m) for m in unimod_catalogue().values()]))
+        return
+    uid = int(query) if query.isdecimal() else accession(query)
+    print(json.dumps(asdict(modification(uid))))
+
+
+@app.command
 def precursors(
     *,
     fasta: list[Path] | None = None,
@@ -584,6 +599,7 @@ def precursors(
     max_pr_mz: float | None = None,
     max_precursors: int | None = None,
     part_size: int | None = None,
+    check_model: list[str] | None = None,
     dry_run: bool = False,
 ) -> None:
     """Digest FASTA and enumerate ProForma precursor ions as a Parquet dataset.
@@ -614,6 +630,7 @@ def precursors(
         max_pr_mz: Inclusive maximum precursor m/z.
         max_precursors: Fail above this many candidate ions before mass filtering.
         part_size: Maximum rows per Parquet part, otherwise one file per table.
+        check_model: Require compatible modification sites for each predictor ID. Repeatable.
         dry_run: Count candidates and exclusions without publishing files.
     """
     if out is None and not dry_run:
@@ -651,20 +668,33 @@ def precursors(
         },
     }
     resolved = resolve_request(request, profile, overrides, part_size)
+    if check_model is not None:
+        resolved = resolved.model_copy(update={"check_models": check_model})
     result = run_precursors(resolved, None if dry_run else out)
     print(json.dumps(result))
 
 
 @app.command(name="convert-precursors")
-def export_precursors(source: Path, *, format: Dialect, out: Path) -> None:
-    """Project a canonical inventory to a library's precursor columns.
+def export_precursors(
+    source: Path,
+    *,
+    format: Dialect,
+    out: Path,
+    source_format: SourceFormat = "proforma",
+    check_model: list[str] | None = None,
+) -> None:
+    """Convert localized precursor fields between library formats.
 
     Args:
-        source: ProForma Parquet file or precursor dataset directory.
+        source: Parquet or Arrow precursor rows, inventory, Pioneer or MuMDIA directory.
+        source_format: Input dialect, defaulting to numeric ProForma.
+        check_model: Validate modifications against this model. Repeat for multiple models.
         format: Destination dialect.
         out: New Parquet file.
     """
-    convert_precursors(source, out, format)
+    convert_precursors(
+        source, out, format, source_format=source_format, check_models=tuple(check_model or [])
+    )
     logger.info("Wrote {} precursor fields to {}", format, out)
 
 

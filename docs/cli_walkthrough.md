@@ -348,7 +348,29 @@ protein-fasta convert-precursors "$WORK/precursors" \
 
 When converting a previous projection, the converter checks its library fields against the canonical ion and rejects inconsistent values with the precursor ID. It replaces fields specific to the previous format and preserves unrelated metadata, including nanosecond timestamps. Concurrent writers to a single destination cannot overwrite each other.
 
-The Spectronaut projection supports C carbamidomethylation, M oxidation and STY phosphorylation. The [HUPO-PSI Spectronaut examples](https://github.com/HUPO-PSI/mzSpecLib/tree/506791706f41e95e0c2a1d4de15e49f25b59c760/examples/Spectronaut) provide unmodified and carbamidomethylated reference rows. Check additional labels against the destination modification settings. MuMDIA and DIA-NN projections reject C-terminal tags. MuMDIA also rejects lactylation. A refused projection identifies the affected precursor. Reading these projected files back uses the preserved ProForma fields. Importing arbitrary third-party dialects is outside this command's scope.
+The Spectronaut projection supports C carbamidomethylation, M oxidation and STY phosphorylation. The [HUPO-PSI Spectronaut examples](https://github.com/HUPO-PSI/mzSpecLib/tree/506791706f41e95e0c2a1d4de15e49f25b59c760/examples/Spectronaut) provide unmodified and carbamidomethylated reference rows. Check additional labels against the destination modification settings. MuMDIA and DIA-NN projections reject C-terminal tags. MuMDIA also rejects lactylation. A refused projection identifies the affected precursor. Use `--source-format` for independent precursor rows. The default still checks retained canonical fields when converting an existing projection.
+
+### Import native precursor rows
+
+{{ cli('protein-fasta unimod 259') }}
+
+{% set import_command %}
+protein-fasta convert-precursors "$WORK/diann-precursors.parquet" \
+  --source-format diann --format pioneer --check-model alphapeptdeep \
+  --out "$WORK/pioneer-precursors.parquet"
+{% endset %}
+{{ cli(import_command) }}
+
+| Source | Required Parquet columns |
+|---|---|
+| `proforma` | Numeric `peptidoform` or `proforma` and `charge`, or just `proforma_ion` or `peptidoform_ion` with a positive charge suffix |
+| `diann` | `Modified.Sequence` with parenthesized UniMod tags and `Precursor.Charge` |
+| `mumdia` | `peptidoform` with MuMDIA names and `charge` |
+| `pioneer` | `sequence`, nullable `structural_mods` and `prec_charge` |
+
+An input ID must be unique. MuMDIA `candidate_id` supplies the ID if there is no `id`. Other rows receive zero-based row IDs when absent. MuMDIA's `DECOY_` prefix is removed from the chemical string and status is retained in metadata. The converter preserves row counts. Reduce fragment tables to one row per precursor before converting if that is the desired granularity. Pass a Pioneer index directory containing `precursors_table.arrow`, a MuMDIA directory containing `lib_precursors.parquet`, or the precursor table itself. The result is a Parquet projection. Pioneer isotopic groups need external definitions and are rejected.
+
+The converter checks supplied m/z against the protonated mass with absolute tolerances of 0.001 for DIA-NN, 0.0001 for Pioneer and MuMDIA and 0.00001 for canonical input. These allow for native floating point storage. The calculation uses full precision. The ProForma, Pioneer and DIA-NN codecs recognize selenocysteine (`U`). FASTA expansion and MuMDIA use the standard twenty residues. An ambiguous `X` has no unique residue mass and is rejected.
 
 ## Compute checksums and fingerprints
 

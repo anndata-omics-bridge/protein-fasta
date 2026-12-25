@@ -9,6 +9,7 @@ from importlib import resources
 from importlib.resources.abc import Traversable
 
 import protein_fasta
+from protein_fasta.analytics.unimod import unimod_catalogue
 from protein_fasta.documents import (
     load_builtin_database_build_profile,
     load_builtin_diagnostic_document,
@@ -30,6 +31,8 @@ def main() -> None:
     for module_name in sorted(discovered):
         importlib.import_module(module_name)
 
+    if len(unimod_catalogue()) != 1560:
+        raise AssertionError("installed wheel has an incomplete UniMod catalogue")
     load_builtin_database_build_profile()
     load_builtin_diagnostic_document()
     load_builtin_entry_classifier_document()

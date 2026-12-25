@@ -1,0 +1,2 @@
+# Verbatim upstream XML. Keep its published checksum across checkout platforms.
+src/protein_fasta/analytics/unimod.xml binary

@@ -31,3 +31,10 @@ LICENSES/Apache-2.0.txt. Pyteomics: Goloborodko et al., J Am Soc Mass Spectrom
 2013, 24(2):301-304; Levitsky et al., J Proteome Res 2019, 18(2):709-714. The
 coefficients: Goloborodko et al., Rapid Commun Mass Spectrom 2010,
 24(4):454-462.
+
+UniMod database, Copyright (C) 2002-2006 Unimod.
+The complete, unmodified XML database included as analytics/unimod.xml
+is distributed under the Design Science License, WITHOUT ANY WARRANTY.
+See LICENSES/Design-Science-License.txt. The licence applies to the data.
+Source https://www.unimod.org/xml/unimod.xml
+SHA-256 aa50802955726f15312773575c36324fd13ef82a1b0f9aa0e47015a4005c4e8d

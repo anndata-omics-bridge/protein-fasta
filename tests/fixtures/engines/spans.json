@@ -1,0 +1,15 @@
+{
+  "revision": "17143ee2dee9ebdd61f4a7fd86a559dab7066bf7",
+  "rules": [
+    "K*,R*",
+    "K*,R*,!*P",
+    "K*",
+    "*K",
+    "R*,!*P",
+    "*D",
+    "E*",
+    "F*,Y*,W*,!*P"
+  ],
+  "cases": 4536,
+  "sha256": "bbd35caa4951e7a29ece0aeb3641040af57aaff619de305b8e521e682a1ad8e8"
+}

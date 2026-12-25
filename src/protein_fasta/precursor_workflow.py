@@ -15,7 +15,9 @@ from typing import NamedTuple
 import polars as pl
 
 from protein_fasta.analytics.digestion import AMINO_ACIDS
-from protein_fasta.analytics.peptidoforms import MASS_VERSION, PROTON, Context, Expansion, Form
+from protein_fasta.analytics.model_chemistry import check_chemistry, validate_models
+from protein_fasta.analytics.peptidoforms import PROTON, Context, Expansion, Form
+from protein_fasta.analytics.unimod import MASS_VERSION
 from protein_fasta.artifact_io import sha256_file
 from protein_fasta.compile import make_diagnostic_rules
 from protein_fasta.documents import (
@@ -250,6 +252,8 @@ def _emit_ions(
         if not _in_range(mz, c.min_mz, c.max_mz):
             counts["mz_exclusions"] += 1
             continue
+        if table.count == before and request.check_models:
+            check_chemistry(form, request.check_models)
         key = form_id * len(c.charges) + ordinal
         table.append((key, form_id, form.sequence, text, charge, f"{text}/{charge}", mass, mz))
     return (text, mass) if table.count > before else None
@@ -277,6 +281,7 @@ def _expand(
 
 
 def _build(request: PrecursorRequest, workspace: Path, destination: Path | None) -> Counter[str]:
+    validate_models(request.check_models)
     digest = make_digest(request)
     expansion = make_expansion(request)
     counts: Counter[str] = Counter()

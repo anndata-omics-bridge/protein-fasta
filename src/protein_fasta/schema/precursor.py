@@ -93,6 +93,7 @@ class PrecursorRequest(_Strict):
     modifications: ModificationSettings = ModificationSettings()
     precursors: ChargeSettings = ChargeSettings()
     part_size: Positive | None = None
+    check_models: list[str] = Field(default_factory=list[str])
 
     @model_validator(mode="after")
     def validate_ranges(self) -> Self:

@@ -8,12 +8,15 @@ from dataclasses import dataclass
 from itertools import combinations, product
 
 from protein_fasta.analytics.digestion import AMINO_ACIDS
+from protein_fasta.analytics.unimod import modification
 
 type Label = Callable[[int, str], str]
 type Sites = tuple[tuple[int, int], ...]
-MASS_VERSION = "monoisotopic-unimod-1"
+
 # Monoisotopic residue masses (Da) and proton mass as in Pyteomics std_aa_mass/nist_mass.
+ION_RESIDUES = AMINO_ACIDS + "U"
 MASS = {
+    "U": 150.953633,  # UniMod element table, selenocysteine
     "A": 71.03711378471,
     "C": 103.00918478471,
     "D": 115.02694302383001,
@@ -39,45 +42,21 @@ PROTON = 1.00727646677
 WATER = 18.0105646837
 
 
-@dataclass(frozen=True, slots=True)
-class Modification:
-    """Pinned UniMod name, monoisotopic delta and supported placement subset."""
-
-    name: str
-    delta: float
-    sites: str
-
-
-UNIMOD = {
-    1: Modification("Acetyl", 42.010565, "nK"),
-    2: Modification("Amidated", -0.984016, "c"),
-    4: Modification("Carbamidomethyl", 57.021464, "C"),
-    5: Modification("Carbamyl", 43.005814, "nK"),
-    6: Modification("Carboxymethyl", 58.005479, "C"),
-    7: Modification("Deamidated", 0.984016, "NQ"),
-    21: Modification("Phospho", 79.966331, "STY"),
-    24: Modification("Propionamide", 71.037114, "C"),
-    34: Modification("Methyl", 14.015650, "KR"),
-    35: Modification("Oxidation", 15.994915, "M"),
-    36: Modification("Dimethyl", 28.031300, "nKR"),
-    37: Modification("Trimethyl", 42.046950, "K"),
-    39: Modification("Methylthio", 45.987721, "C"),
-    121: Modification("GlyGly", 114.042927, "K"),
-    2114: Modification("Lactylation", 72.021129, "K"),
-}
-_TOKEN = re.compile(rf"([{AMINO_ACIDS}])(?:\[UNIMOD:([1-9][0-9]*)\])?")
+_TOKEN = re.compile(rf"([{ION_RESIDUES}])(?:\[UNIMOD:([1-9][0-9]*)\])?")
 _TAG = r"\[UNIMOD:([1-9][0-9]*)\]"
 _FORM = re.compile(rf"(?:{_TAG}-)?((?:{_TOKEN.pattern})+)(?:-{_TAG})?")
 
 
 def check_rule(uid: int, sites: str, mass: float | None = None) -> None:
     """Validate the UniMod accession, specificity and optional rounded delta."""
-    if uid not in UNIMOD:
-        raise ValueError(f"unsupported UNIMOD:{uid}")
-    mod = UNIMOD[uid]
+    mod = modification(uid)
     if sites in {"*n", "*c"}:
         sites = sites[1:]
-    if not sites or not set(sites) <= set(mod.sites) or len(set(sites)) != len(sites):
+    if (
+        not sites
+        or not set(sites) <= set(ION_RESIDUES + "nc").intersection(mod.sites)
+        or len(set(sites)) != len(sites)
+    ):
         raise ValueError(f"invalid sites {sites!r} for UNIMOD:{uid}")
     if mass is not None and abs(mass - mod.delta) > 1e-5:
         raise ValueError(f"wrong mass for UNIMOD:{uid}, expected {mod.delta} Da")
@@ -105,9 +84,9 @@ class Form:
         nterm = 0.0
         for pos, uid in self.sites:
             if pos == 0:
-                nterm = UNIMOD[uid].delta
+                nterm = modification(uid).delta
             else:
-                shifts += UNIMOD[uid].delta
+                shifts += modification(uid).delta
         return residues + WATER + (shifts + nterm)
 
     def residue(self, pos: int) -> str:
@@ -149,7 +128,10 @@ def parse_form(value: str) -> Form:
         labels.append((len(seq) + 1, int(match[5])))
     form = Form("".join(seq), tuple(labels))
     for pos, uid in labels:
-        check_rule(uid, form.residue(pos))
+        # A foreign ion may have no protein provenance. Require a possible placement
+        # and enforce actual protein termini during FASTA expansion.
+        if not modification(uid).allows(form.residue(pos), pos, len(seq), True, True):
+            raise ValueError(f"invalid site {pos} for UNIMOD:{uid}")
     return form
 
 
@@ -171,12 +153,21 @@ class Rule:
 
     def positions(self, seq: str, context: Context) -> Iterator[int]:
         """Return eligible positions including mature protein ends."""
-        if "n" in self.sites and (self.sites != "*n" or context.n_term):
+        mod = modification(self.uid)
+
+        def allowed(site: str, pos: int) -> bool:
+            return mod.allows(site, pos, len(seq), context.n_term, context.c_term)
+
+        if allowed("n", 0) and "n" in self.sites and (self.sites != "*n" or context.n_term):
             yield 0
         for i, residue in enumerate(seq, 1):
-            if residue in self.sites:
+            if residue in self.sites and allowed(residue, i):
                 yield i
-        if "c" in self.sites and (self.sites != "*c" or context.c_term):
+        if (
+            allowed("c", len(seq) + 1)
+            and "c" in self.sites
+            and (self.sites != "*c" or context.c_term)
+        ):
             yield len(seq) + 1
 
 

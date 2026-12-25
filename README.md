@@ -120,10 +120,13 @@ protein-fasta precursors --fasta proteins.fasta --out ions \
   --cut 'K*,R*,!*P' --missed-cleavages 2 --met-excision \
   --fixed-mod 'UniMod:4,57.021464,C' --var-mod 'UniMod:35,15.994915,M' --var-mods 1 \
   --min-pr-charge 2 --max-pr-charge 3 --min-pr-mz 390 --max-pr-mz 1010
+protein-fasta unimod Oxidation
 protein-fasta convert-precursors ions --format diann --out diann-precursors.parquet
+protein-fasta convert-precursors diann-precursors.parquet --source-format diann \
+  --format pioneer --check-model alphapeptdeep --out pioneer-precursors.parquet
 ```
 
-The default `ions/precursors.parquet` keeps numeric UniMod tags and a separate integer charge alongside the charged ProForma ion. The converter also supports named APB2 and MuMDIA fields, Pioneer structural modifications and a restricted Spectronaut dialect. A complete spectral library still requires prediction and library assembly.
+The default `ions/precursors.parquet` keeps numeric UniMod tags and a separate integer charge alongside the charged ProForma ion. The wheel ships the complete [UniMod XML catalogue](https://www.unimod.org/downloads.html) under its [Design Science License](LICENSES/Design-Science-License.txt). Read and write independent ProForma, DIA-NN, MuMDIA and Pioneer precursor rows with explicit source and destination formats. APB2 and the restricted Spectronaut dialect are output projections. See the [cross-engine checks](benchmarks/engines/README.md) for reference versions and limitations. A complete spectral library still requires prediction and library assembly.
 
 ## Table-export CLI
 

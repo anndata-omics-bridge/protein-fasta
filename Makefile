@@ -70,7 +70,7 @@ build:  ## Build, validate, and smoke-test source and wheel distributions
 		tests/database_build/test_database_build.py::test_foreign_species_entrapment_does_not_claim_peptide_pairs
 
 docs:  ## Build documentation with strict warnings
-	uv run --group docs zensical build --clean --strict
+	uv run --group docs --extra cli --extra frame --extra duckdb zensical build --clean --strict
 
 check:  ## Run every merge-blocking quality gate
 	$(MAKE) format-check lint imports typecheck deps test build docs

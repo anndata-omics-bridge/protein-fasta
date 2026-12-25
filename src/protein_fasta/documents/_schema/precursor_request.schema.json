@@ -305,6 +305,13 @@
   "additionalProperties": false,
   "description": "Resolved FASTA-to-precursor settings replayable from JSON.",
   "properties": {
+    "check_models": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Check Models",
+      "type": "array"
+    },
     "digestion": {
       "$ref": "#/$defs/CleavageSettings",
       "default": {
